@@ -17,15 +17,18 @@ import { Flip } from 'gsap/Flip'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import {
-  drinks,
+  drinks as fallbackDrinks,
   normalize,
   numberFA,
+  sizeLabel,
   sizeName,
   type Category,
   type Drink,
   type DrinkSize,
   type Filter,
 } from '../menu'
+import { formatPrice } from '../cms/format'
+import { useMoney } from '../cms/money-context'
 import { BrassClip, Rosette } from './Brand'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -69,6 +72,20 @@ export function SectionHeading({
   )
 }
 
+/** Size columns present in the paper menu, in canonical S/M/L/one order. */
+function sizeColumns(items: Drink[]): DrinkSize[] {
+  const order: DrinkSize[] = ['S', 'M', 'L', 'one']
+  const present = order.filter((id) => items.some((d) => d.sizes.some((s) => s.id === id)))
+  const extra: DrinkSize[] = []
+  for (const drink of items) {
+    for (const size of drink.sizes) {
+      if (!present.includes(size.id) && !extra.includes(size.id)) extra.push(size.id)
+    }
+  }
+  const columns = [...present, ...extra]
+  return columns.length ? columns : (['S', 'M', 'L'] as DrinkSize[])
+}
+
 function PriceTable({
   category,
   items,
@@ -79,16 +96,19 @@ function PriceTable({
   onPick: PickDrink
 }) {
   const classic = category === 'classic'
+  const { currency, locale } = useMoney()
+  const compact = currency === 'IRT' && locale === 'fa'
+  const columns = sizeColumns(items)
   return (
     <table className="price-table">
       <caption className="sr-only">
-        {classic ? 'قهوه‌های کلاسیک' : 'نوشیدنی‌های بدون قهوه'}، قیمت به هزار تومان
+        {classic ? 'قهوه‌های کلاسیک' : 'نوشیدنی‌های بدون قهوه'}{compact ? '، قیمت به هزار تومان' : ''}
       </caption>
       <colgroup>
         <col className="name-col" />
-        <col className="price-col" />
-        <col className="price-col" />
-        <col className="price-col" />
+        {columns.map((id) => (
+          <col key={id} className="price-col" />
+        ))}
         <col className="action-col" />
       </colgroup>
       <thead>
@@ -102,12 +122,14 @@ function PriceTable({
               {classic ? 'قهوه‌های کلاسیک' : 'بدون قهوه'}
             </span>
           </th>
-          {(['S', 'M', 'L'] as const).map((s) => (
+          {columns.map((s) => (
             <th key={s} scope="col" className="size-th">
-              <span lang="en" className="size-letter">
-                {s}
-              </span>
-              <small>{sizeName[s]}</small>
+              {s === 'S' || s === 'M' || s === 'L' ? (
+                <span lang="en" className="size-letter">
+                  {s}
+                </span>
+              ) : null}
+              <small>{sizeName[s] ?? s}</small>
             </th>
           ))}
           <th scope="col">
@@ -121,12 +143,14 @@ function PriceTable({
             <th scope="row">
               <button className="table-drink" onClick={() => onPick(drink)}>
                 <span>{drink.name}</span>
-                <small lang="en" dir="ltr">
-                  {drink.english}
-                </small>
+                {drink.english ? (
+                  <small lang="en" dir="ltr">
+                    {drink.english}
+                  </small>
+                ) : null}
               </button>
             </th>
-            {(['S', 'M', 'L'] as const).map((id) => {
+            {columns.map((id) => {
               const size = drink.sizes.find((s) => s.id === id)
               return (
                 <td key={id}>
@@ -134,9 +158,9 @@ function PriceTable({
                     <button
                       className="table-price"
                       onClick={() => onPick(drink, id)}
-                      aria-label={`انتخاب ${drink.name}، ${sizeName[id]}، ${numberFA(size.price)} تومان`}
+                      aria-label={`انتخاب ${drink.name}، ${sizeLabel(size)}، ${formatPrice(size.price, currency, locale)}`}
                     >
-                      {numberFA(size.price / 1000)}
+                      {compact ? numberFA(size.price / 1000) : formatPrice(size.price, currency, locale)}
                     </button>
                   ) : (
                     <span className="unavailable" aria-label="ارائه نمی‌شود">
@@ -163,6 +187,7 @@ function PriceTable({
 }
 
 function PaperMenu({ items, onPick }: { items: Drink[]; onPick: PickDrink }) {
+  const { currency, locale } = useMoney()
   const classic = items.filter((d) => d.category === 'classic')
   const other = items.filter((d) => d.category === 'other')
   const paired = classic.length > 0 && other.length > 0
@@ -180,7 +205,7 @@ function PaperMenu({ items, onPick }: { items: Drink[]; onPick: PickDrink }) {
           <div className="sheet-meta">
             <span>
               <span className="tiny-dot" />
-              قیمت‌ها به هزار تومان
+              {currency === 'IRT' && locale === 'fa' ? 'قیمت‌ها به هزار تومان' : 'قیمت‌ها'}
             </span>
             <span className="mono" dir="ltr" lang="en">
               DANEH / Nº 01
@@ -204,13 +229,14 @@ function PaperMenu({ items, onPick }: { items: Drink[]; onPick: PickDrink }) {
 }
 
 function SignatureRow({ drink, index, onPick }: { drink: Drink; index: number; onPick: PickDrink }) {
+  const { currency, locale } = useMoney()
   const price = drink.sizes[0].price
   return (
     <article className="signature-row flip-item" data-drink={drink.id} data-signature>
       <button
         className="signature-main"
         onClick={() => onPick(drink)}
-        aria-label={`انتخاب ${drink.name}، ${numberFA(price)} تومان`}
+        aria-label={`انتخاب ${drink.name}، ${formatPrice(price, currency, locale)}`}
       >
         <span className="signature-photo">
           {drink.image && (
@@ -234,16 +260,18 @@ function SignatureRow({ drink, index, onPick }: { drink: Drink; index: number; o
             </Badge>
           </span>
           <span className="signature-name">{drink.name}</span>
-          <span className="signature-en" lang="en" dir="ltr">
-            {drink.english}
-          </span>
+          {drink.english ? (
+            <span className="signature-en" lang="en" dir="ltr">
+              {drink.english}
+            </span>
+          ) : null}
           <span className="signature-desc">{drink.description}</span>
           <span className="signature-ingredients">{drink.ingredients}</span>
         </span>
       </button>
       <div className="signature-side">
         <span className="signature-price">
-          {numberFA(price)} <small>تومان</small>
+          {formatPrice(price, currency, locale)}
         </span>
         <Button
           variant="default"
@@ -260,7 +288,13 @@ function SignatureRow({ drink, index, onPick }: { drink: Drink; index: number; o
   )
 }
 
-export function Menu({ onPick }: { onPick: PickDrink }) {
+export function Menu({
+  onPick,
+  drinks = fallbackDrinks,
+}: {
+  onPick: PickDrink
+  drinks?: Drink[]
+}) {
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [mobileSearch, setMobileSearch] = useState(false)

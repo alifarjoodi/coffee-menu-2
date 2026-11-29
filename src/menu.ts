@@ -1,9 +1,23 @@
 export type Category = 'classic' | 'other' | 'signature'
 export type Filter = 'all' | Category
-export type DrinkSize = 'S' | 'M' | 'L' | 'one'
-export type SizeOption = { id: DrinkSize; ml: number; price: number }
+/**
+ * Known sizes keep their literal ids; CMS variations may carry any stable
+ * key, so the type stays open (`string & {}` keeps S/M/L/one autocompleted).
+ */
+export type DrinkSize = 'S' | 'M' | 'L' | 'one' | (string & {})
+export type SizeOption = {
+  id: DrinkSize
+  ml?: number
+  price: number
+  /** CMS variation label, shown instead of the generic size name when present. */
+  label?: string
+  /** Stable CMS variation key for `POST /api/checkout` (variable products). */
+  variationKey?: string
+}
 export type Drink = {
   id: string
+  /** CMS product UUID when the drink comes from Eshobe CMS; undefined locally. */
+  cmsId?: string
   name: string
   english: string
   category: Category
@@ -20,12 +34,15 @@ const sizes = (prices: (number | null)[], volumes = [180, 250, 350]): SizeOption
     price === null ? [] : [{ id: sizeOrder[i], ml: volumes[i], price: price * 1000 }],
   )
 const signatureSize: SizeOption[] = [{ id: 'one', ml: 250, price: 370000 }]
-export const sizeName: Record<DrinkSize, string> = {
+export const sizeName: Record<string, string> = {
   S: 'کوچک',
   M: 'متوسط',
   L: 'بزرگ',
   one: 'تک‌سایز',
 }
+/** Display name for a size: CMS label first, then the generic name, then the id. */
+export const sizeLabel = (size: SizeOption): string =>
+  size.label ?? sizeName[size.id] ?? String(size.id)
 export const drinks: Drink[] = [
   {
     id: 'americano',
