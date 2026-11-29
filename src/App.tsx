@@ -96,8 +96,8 @@ function InfoView({ mode, onClose }: { mode: 'about' | 'guide'; onClose: () => v
   )
 }
 
-export default function App() {
-  const [cart, setCart] = useState<CartItem[]>(loadCart)
+export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; cartKey?: string; currency: import('./cms/types').CurrencyCode }) {
+  const [cart, setCart] = useState<CartItem[]>(() => loadCart(catalog, cartKey))
   const [receipt, setReceipt] = useState(loadReceipt)
   const [panel, setPanel] = useState<Panel>('cart')
   const [open, setOpen] = useState(false)
@@ -108,7 +108,7 @@ export default function App() {
   const page = useRef<HTMLDivElement>(null)
   useHeroIntro(hero)
   useMenuInteractions(page, '[data-magnetic]')
-  useEffect(() => saveCart(cart), [cart])
+  useEffect(() => saveCart(cart, cartKey), [cart, cartKey])
   const count = cart.reduce((sum, line) => sum + line.quantity, 0)
   const show = (view: Panel) => {
     setPanel(view)
@@ -138,7 +138,7 @@ export default function App() {
   }
   function confirm() {
     if (!cart.length) return
-    setReceipt(makeReceipt(cart))
+    setReceipt(makeReceipt(cart, catalog, currency))
     setCart([])
     show('receipt')
   }
@@ -206,7 +206,7 @@ export default function App() {
             FIG. 01 — HOUSE LATTE
           </span>
         </section>
-        <Menu onPick={pick} />
+        <Menu onPick={pick} drinks={catalog} />
       </main>
       <footer className="site-footer page-width">
         <div className="footer-brand">
@@ -238,6 +238,7 @@ export default function App() {
         {panel === 'cart' && (
           <CartView
             cart={cart}
+            catalog={catalog}
             lastReceipt={!!receipt}
             onUpdate={(key, quantity) =>
               setCart((previous) =>

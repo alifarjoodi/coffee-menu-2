@@ -11,17 +11,24 @@ import {
   Snowflake,
   Trash2,
 } from 'lucide-react'
-import { numberFA, sizeName, type Drink, type DrinkSize } from '../menu'
+import { numberFA, sizeName, sizeLabel, type Drink, type DrinkSize } from '../menu'
 import { MAX_QUANTITY, itemKey, resolveItem, type CartItem, type Receipt } from '../order'
+import { formatPrice, currencies } from '../cms/format'
+import { useMoney } from '../cms/money-context'
+import type { CurrencyCode } from '../cms/types'
 import { BeanMark } from './Brand'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 
-export function Price({ value }: { value: number }) {
+export function Price({ value, currency: override }: { value: number; currency?: CurrencyCode }) {
+  const money = useMoney()
+  const currency = override ?? money.currency
+  const formatted = formatPrice(value, currency, money.locale)
+  const unit = currencies[currency].unit[money.locale === 'fa' ? 'fa' : 'en']
   return (
     <span className="price">
-      {numberFA(value)} <small>تومان</small>
+      {formatted.slice(0, -unit.length).trimEnd()} <small>{unit}</small>
     </span>
   )
 }
@@ -112,7 +119,7 @@ export function ProductView({
               {drink.cold ? <Snowflake /> : <Flame />}
               {drink.cold ? 'سرد' : 'گرم'}
             </Badge>
-            <Badge variant="default">{numberFA(size.ml)} میلی‌لیتر</Badge>
+            {size.ml != null && <Badge variant="default">{numberFA(size.ml)} میلی‌لیتر</Badge>}
           </div>
         </div>
         {drink.sizes.length > 1 ? (
@@ -132,7 +139,7 @@ export function ProductView({
                     }}
                   />
                   <span lang="en">{option.id}</span>
-                  {sizeName[option.id]}
+                  {sizeLabel(option)}
                 </label>
               ))}
             </div>
@@ -178,6 +185,7 @@ export function ProductView({
 export function CartView({
   cart,
   lastReceipt,
+  catalog,
   onUpdate,
   onRemove,
   onClose,
@@ -186,6 +194,7 @@ export function CartView({
 }: {
   cart: CartItem[]
   lastReceipt: boolean
+  catalog: Drink[]
   onUpdate: (key: string, quantity: number) => void
   onRemove: (key: string) => void
   onClose: () => void
@@ -193,7 +202,7 @@ export function CartView({
   onReceipt: () => void
 }) {
   const count = cart.reduce((sum, item) => sum + item.quantity, 0)
-  const total = cart.reduce((sum, line) => sum + resolveItem(line).size.price * line.quantity, 0)
+  const total = cart.reduce((sum, line) => sum + resolveItem(line, catalog).size.price * line.quantity, 0)
   return (
     <>
       <div className="drawer-scroll cart-view">
@@ -210,7 +219,7 @@ export function CartView({
             <p className="panel-lead">پیش از تأیید، نوشیدنی‌ها و تعدادشان را بررسی کنید.</p>
             <ul className="cart-lines">
               {cart.map((line) => {
-                const { drink, size } = resolveItem(line)
+                const { drink, size } = resolveItem(line, catalog)
                 const key = itemKey(line)
                 return (
                   <li className="cart-line" key={key}>
@@ -225,9 +234,8 @@ export function CartView({
                       <div className="line-name">
                         <h3>{drink.name}</h3>
                         <p>
-                          {sizeName[line.sizeId]}
-                          <i>·</i>
-                          {numberFA(size.ml)} میلی‌لیتر
+                          {sizeLabel(size)}
+                          {size.ml != null && <><i>·</i>{numberFA(size.ml)} میلی‌لیتر</>}
                         </p>
                       </div>
                       <Button
@@ -235,7 +243,7 @@ export function CartView({
                         size="icon-sm"
                         className="remove-item rounded-full"
                         onClick={() => onRemove(key)}
-                        aria-label={`حذف ${drink.name} ${sizeName[line.sizeId]}`}
+                        aria-label={`حذف ${drink.name} ${sizeLabel(size)}`}
                       >
                         <Trash2 />
                       </Button>
@@ -245,7 +253,7 @@ export function CartView({
                       <Stepper
                         quantity={line.quantity}
                         onChange={(value) => onUpdate(key, value)}
-                        name={`${drink.name} ${sizeName[line.sizeId]}`}
+                        name={`${drink.name} ${sizeLabel(size)}`}
                       />
                     </div>
                   </li>
@@ -333,10 +341,10 @@ export function ReceiptView({ receipt, onClose }: { receipt: Receipt; onClose: (
                 <span>
                   {line.name}
                   <small>
-                    {sizeName[line.sizeId]} · {numberFA(line.quantity)} عدد
+                    {line.label ?? sizeName[line.sizeId] ?? line.sizeId} · {numberFA(line.quantity)} عدد
                   </small>
                 </span>
-                <Price value={line.unitPrice * line.quantity} />
+                <Price value={line.unitPrice * line.quantity} currency={receipt.currency ?? 'IRT'} />
               </li>
             ))}
           </ul>
@@ -344,6 +352,7 @@ export function ReceiptView({ receipt, onClose }: { receipt: Receipt; onClose: (
             <span>مجموع</span>
             <Price
               value={receipt.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)}
+              currency={receipt.currency ?? 'IRT'}
             />
           </div>
         </div>
