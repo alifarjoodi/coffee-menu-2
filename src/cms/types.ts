@@ -69,6 +69,8 @@ export type CmsTerm = {
   name?: string | null
   title?: string | null
   slug?: string | null
+  menuOrder?: number | null
+  menuSourceId?: string | null
 } | string
 
 export type CmsProduct = {
@@ -82,6 +84,11 @@ export type CmsProduct = {
   sku?: string | null
   trackInventory?: boolean | null
   inventory?: number | null
+  menuAvailability?: 'available' | 'sold_out' | 'unavailable' | null
+  menuSourceSystem?: string | null
+  menuSourceId?: string | null
+  menuOrder?: number | null
+  modifierGroups?: Array<{ sourceId?: string | null; label?: string | null; minSelections?: number | null; active?: boolean | null; options?: Array<{ active?: boolean | null }> | null }> | null
   body?: LexicalValue
   productType?: 'simple' | 'variable' | 'grouped' | 'external' | null
   attributes?: Array<{

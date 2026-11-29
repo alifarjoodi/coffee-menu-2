@@ -8,6 +8,7 @@ export type DrinkSize = 'S' | 'M' | 'L' | 'one' | (string & {})
 export type SizeOption = {
   id: DrinkSize
   ml?: number
+  availability?: 'available' | 'sold_out' | 'unavailable'
   price: number
   /** CMS variation label, shown instead of the generic size name when present. */
   label?: string
@@ -18,6 +19,10 @@ export type Drink = {
   id: string
   /** CMS product UUID when the drink comes from Eshobe CMS; undefined locally. */
   cmsId?: string
+  availability?: 'available' | 'sold_out' | 'unavailable'
+  requiresModifiers?: boolean
+  hasModifiers?: boolean
+  cmsCategory?: string
   name: string
   english: string
   category: Category

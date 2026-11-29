@@ -13,7 +13,7 @@ createServer((req, res) => {
       const url = new URL(req.url || '/', 'http://local')
       const path = resolve(root, `.${decodeURIComponent(url.pathname)}`)
       if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return }
-      const file = path === root ? resolve(root, 'index.html') : path
+      const file = path === root || url.pathname === '/menu' || url.pathname === '/menu/' ? resolve(root, 'index.html') : path
       const body = await readFile(file)
       res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' })
       res.end(req.method === 'HEAD' ? undefined : body)

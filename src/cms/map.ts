@@ -144,10 +144,27 @@ export function mediaUrl(media: CmsMedia | string | null | undefined, origin: st
   if (!url) return undefined
   try {
     const resolved = new URL(url, origin)
+    if (resolved.pathname.startsWith('/api/media/file/')) return `${resolved.pathname}${resolved.search}`
     return resolved.protocol === 'https:' || resolved.protocol === 'http:' ? resolved.toString() : undefined
   } catch {
     return undefined
   }
+}
+
+
+/** Match the café menu's stock decision; unknown tracked inventory fails closed. */
+export function availability(item: { menuAvailability?: string | null; trackInventory?: boolean | null; inventory?: number | null }): 'available' | 'sold_out' | 'unavailable' {
+  if (item.menuAvailability === 'sold_out') return 'sold_out'
+  if (item.menuAvailability && item.menuAvailability !== 'available') return 'unavailable'
+  if (item.trackInventory) {
+    if (!Number.isSafeInteger(item.inventory) || Number(item.inventory) < 0) return 'unavailable'
+    if (item.inventory === 0) return 'sold_out'
+  }
+  return 'available'
+}
+
+export function hasRequiredModifiers(product: CmsProduct): boolean {
+  return (product.modifierGroups ?? []).some(group => group.active !== false && (group.minSelections ?? 0) > 0)
 }
 
 export function mapProductToDrink(
@@ -181,6 +198,7 @@ export function mapProductToDrink(
         price: variation.price,
         label: label || undefined,
         variationKey: variation.key ?? undefined,
+        availability: availability(variation),
       }
     })
   } else {
@@ -192,8 +210,12 @@ export function mapProductToDrink(
   const description = bodyToText(product.body) || summary
 
   return {
-    id: product.slug,
+    id: product.id,
     cmsId: product.id,
+    availability: availability(product),
+    requiresModifiers: hasRequiredModifiers(product),
+    hasModifiers: (product.modifierGroups ?? []).some(group => group.active !== false && (group.options ?? []).some(option => option.active !== false)),
+    cmsCategory: (product.terms ?? []).find((term): term is Exclude<CmsTerm, string> => typeof term !== 'string' && !!term.name)?.name ?? undefined,
     name: product.title,
     english: inferEnglish(product),
     category: inferCategory(product),
@@ -211,7 +233,14 @@ export function mapProducts(
 ): Drink[] {
   const seen = new Set<string>()
   const drinks: Drink[] = []
-  for (const product of products) {
+  const categoryOrder = (product: CmsProduct) => {
+    const terms = (product.terms ?? []).filter((term): term is Exclude<CmsTerm, string> => typeof term !== 'string')
+    return terms.length ? Math.min(...terms.map(term => term.menuOrder ?? 0)) : Number.MAX_SAFE_INTEGER
+  }
+  const ordered = [...products].sort((a, b) =>
+    categoryOrder(a) - categoryOrder(b) || (a.menuOrder ?? 0) - (b.menuOrder ?? 0) ||
+    (a.menuSourceId ?? a.id).localeCompare(b.menuSourceId ?? b.id))
+  for (const product of ordered) {
     const drink = mapProductToDrink(product, site)
     if (!drink || seen.has(drink.id)) continue
     seen.add(drink.id)

@@ -15,7 +15,7 @@ async function start() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <MoneyContext.Provider value={{ currency, locale }}>
-        <App catalog={catalog} cartKey={cartKey} currency={currency} />
+        <App catalog={catalog} cartKey={cartKey} currency={currency} isCms={!!cms} />
       </MoneyContext.Provider>
     </StrictMode>,
   )
