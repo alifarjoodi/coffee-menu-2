@@ -36,7 +36,7 @@ export function loadCart(catalog: Drink[] = drinks, key = CART_KEY): CartItem[] 
       const drink = catalog.find((d) => d.id === entry?.drinkId)
       if (
         !entry ||
-        !drink?.sizes.some((s) => s.id === entry.sizeId) ||
+        (!drink || drink.availability && drink.availability !== 'available' || drink.requiresModifiers || !drink.sizes.some((s) => s.id === entry.sizeId && (!s.availability || s.availability === 'available'))) ||
         !Number.isInteger(entry.quantity) ||
         entry.quantity < 1
       )

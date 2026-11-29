@@ -1,6 +1,6 @@
 import { mapProducts } from './map'
 import { isCurrencyCode } from './format'
-import type { CmsProduct, Paged, SiteDescriptor } from './types'
+import type { CmsProduct, CmsTerm, Paged, SiteDescriptor } from './types'
 import type { Drink } from '../menu'
 
 async function fetchJson(path: string): Promise<unknown> {
@@ -9,20 +9,33 @@ async function fetchJson(path: string): Promise<unknown> {
   return response.json()
 }
 
-/** Load the descriptor and all published pages before rendering the app. */
+async function pages<T>(path: string, locale: string): Promise<T[]> {
+  const result: T[] = []
+  for (let page = 1; page <= 100; page++) {
+    const query = new URLSearchParams({ locale, page: String(page) })
+    const data = await fetchJson(`/api/${path}?${query}`) as Paged<T>
+    if (!Array.isArray(data?.docs)) throw new Error('Invalid CMS response')
+    result.push(...data.docs)
+    if (!data.hasNextPage) return result
+  }
+  throw new Error('Too many CMS pages')
+}
+
+/** Reads the full published catalogue and resolves the POS café taxonomy. */
 export async function loadCmsMenu(): Promise<{ site: SiteDescriptor; drinks: Drink[] } | null> {
   try {
     const site = await fetchJson('/api/site') as SiteDescriptor
     if (!site || site.contractVersion !== 1 || site.status !== 'active' || !site.media?.origin || !site.store || !isCurrencyCode(site.store.currency)) return null
-    const products: CmsProduct[] = []
-    let pageNumber = 1
-    while (true) {
-      const query = new URLSearchParams({ locale: site.defaultLocale || 'fa', depth: '1', limit: '100', page: String(pageNumber), sort: 'createdAt', 'where[_status][equals]': 'published' })
-      const page = await fetchJson(`/api/products?${query}`) as Paged<CmsProduct>
-      if (!Array.isArray(page?.docs)) throw new Error('Invalid products response')
-      products.push(...page.docs.filter(p => p._status === undefined || p._status === 'published'))
-      if (!page.hasNextPage) break
-      if (++pageNumber > 100) throw new Error('Too many product pages')
+    const locale = site.defaultLocale || 'fa'
+    let products = (await pages<CmsProduct>('products', locale)).filter(p => p._status === undefined || p._status === 'published')
+    if (products.some(p => p.menuSourceSystem === 'biza_miz')) {
+      products = products.filter(p => p.menuSourceSystem === 'biza_miz')
+      const terms = await pages<Exclude<CmsTerm, string>>('cafe-menu-categories', locale)
+      const byId = new Map(terms.map(term => [term.id, term]))
+      for (const product of products) {
+        if (product.menuSourceSystem !== 'biza_miz') continue
+        product.terms = (product.terms ?? []).map(term => byId.get(typeof term === 'string' ? term : term.id) ?? term)
+      }
     }
     return { site, drinks: mapProducts(products, site) }
   } catch {

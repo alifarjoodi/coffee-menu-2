@@ -78,7 +78,9 @@ export function ProductView({
   cart,
   onAdd,
   onCart,
+  stale = false,
 }: {
+  stale?: boolean
   drink: Drink
   initialSize: DrinkSize
   cart: CartItem[]
@@ -88,6 +90,8 @@ export function ProductView({
   const [sizeId, setSizeId] = useState(initialSize)
   const [qty, setQty] = useState(1)
   const size = drink.sizes.find((s) => s.id === sizeId)!
+  const unavailable = (drink.availability && drink.availability !== 'available') || (size.availability && size.availability !== 'available')
+  const blocked = unavailable || drink.requiresModifiers || stale
   const remaining =
     MAX_QUANTITY - (cart.find((i) => i.drinkId === drink.id && i.sizeId === sizeId)?.quantity || 0)
   const quantity = Math.min(qty, Math.max(1, remaining))
@@ -122,6 +126,7 @@ export function ProductView({
             {size.ml != null && <Badge variant="default">{numberFA(size.ml)} میلی‌لیتر</Badge>}
           </div>
         </div>
+        {drink.hasModifiers && !drink.requiresModifiers && <p className="limit-note">افزودنی‌های اختیاری در این منو قابل انتخاب نیستند؛ برای افزودن آن‌ها به کافه اطلاع دهید.</p>}
         {drink.sizes.length > 1 ? (
           <fieldset className="size-picker">
             <legend>اندازه‌ی فنجان</legend>
@@ -133,6 +138,7 @@ export function ProductView({
                     name="drink-size"
                     value={option.id}
                     checked={sizeId === option.id}
+                    disabled={option.availability !== undefined && option.availability !== 'available'}
                     onChange={() => {
                       setSizeId(option.id)
                       setQty(1)
@@ -156,7 +162,9 @@ export function ProductView({
           <span>تعداد سفارش</span>
           <Stepper quantity={quantity} max={remaining} onChange={setQty} name={drink.name} />
         </div>
-        {remaining === 0 ? (
+        {blocked ? (
+          <p className="limit-note" role="status">{stale ? 'به‌روزرسانی منو ناموفق بود؛ برای سفارش اتصال را بررسی کنید.' : unavailable ? 'این نوشیدنی در حال حاضر موجود نیست.' : 'انتخاب افزودنی‌های ضروری در این منو پشتیبانی نمی‌شود؛ لطفاً از کافه سفارش دهید.'}</p>
+        ) : remaining === 0 ? (
           <>
             <p className="limit-note">حداکثر تعداد این نوشیدنی در سفارش انتخاب شده است.</p>
             <Button className="primary-action w-full" size="lg" onClick={onCart}>
@@ -191,7 +199,9 @@ export function CartView({
   onClose,
   onConfirm,
   onReceipt,
+  stale = false,
 }: {
+  stale?: boolean
   cart: CartItem[]
   lastReceipt: boolean
   catalog: Drink[]
@@ -292,14 +302,14 @@ export function CartView({
             <span>مجموع سفارش</span>
             <Price value={total} />
           </div>
-          <Button className="primary-action w-full" size="lg" onClick={onConfirm}>
+          <Button className="primary-action w-full" size="lg" onClick={onConfirm} disabled={stale}>
             <span>
               <Check />
               تأیید نهایی سفارش
             </span>
             <ArrowLeft />
           </Button>
-          <p className="checkout-note">رسید را برای ثبت در کافه به باریستا نشان دهید.</p>
+          <p className="checkout-note">{stale ? 'به‌روزرسانی منو ناموفق بود؛ برای سفارش اتصال را بررسی کنید.' : 'رسید را برای ثبت در کافه به باریستا نشان دهید.'}</p>
         </div>
       )}
     </>

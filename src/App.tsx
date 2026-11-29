@@ -15,6 +15,7 @@ import { Drawer } from './components/Drawer'
 import { CartView, ProductView, ReceiptView } from './components/Order'
 import { useHeroIntro, useMenuInteractions } from './hooks/motion'
 import { numberFA, type Drink, type DrinkSize } from './menu'
+import { loadCmsMenu } from './cms/client'
 import {
   MAX_QUANTITY,
   itemKey,
@@ -96,8 +97,10 @@ function InfoView({ mode, onClose }: { mode: 'about' | 'guide'; onClose: () => v
   )
 }
 
-export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; cartKey?: string; currency: import('./cms/types').CurrencyCode }) {
-  const [cart, setCart] = useState<CartItem[]>(() => loadCart(catalog, cartKey))
+export default function App({ catalog: initialCatalog, cartKey, currency, isCms }: { catalog: Drink[]; cartKey?: string; currency: import('./cms/types').CurrencyCode; isCms: boolean }) {
+  const [catalog, setCatalog] = useState(initialCatalog)
+  const [cmsStale, setCmsStale] = useState(false)
+  const [cart, setCart] = useState<CartItem[]>(() => isCms ? [] : loadCart(initialCatalog, cartKey))
   const [receipt, setReceipt] = useState(loadReceipt)
   const [panel, setPanel] = useState<Panel>('cart')
   const [open, setOpen] = useState(false)
@@ -108,7 +111,31 @@ export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; 
   const page = useRef<HTMLDivElement>(null)
   useHeroIntro(hero)
   useMenuInteractions(page, '[data-magnetic]')
-  useEffect(() => saveCart(cart, cartKey), [cart, cartKey])
+  useEffect(() => { if (!isCms) saveCart(cart, cartKey) }, [cart, cartKey, isCms])
+  useEffect(() => {
+    if (!isCms) return
+    let cancelled = false
+    const refresh = async () => {
+      const fresh = await loadCmsMenu()
+      if (cancelled) return
+      if (!fresh) { setCmsStale(true); return }
+      // Never reinterpret a cart in another currency or tenant.
+      if (fresh.site.store.currency !== currency || `daneh.cart.cms.${fresh.site.slug}.v1` !== cartKey) { setCmsStale(true); return }
+      setCmsStale(false)
+      setCatalog(fresh.drinks)
+      setCart(previous => previous.filter(line => {
+        const drink = fresh.drinks.find(d => d.id === line.drinkId)
+        return drink && (!drink.availability || drink.availability === 'available') && !drink.requiresModifiers && drink.sizes.some(s => s.id === line.sizeId && (!s.availability || s.availability === 'available'))
+      }))
+      setProduct(previous => {
+        if (!previous) return null
+        const drink = fresh.drinks.find(d => d.id === previous.drink.id)
+        return drink && drink.sizes.some(s => s.id === previous.size) ? { ...previous, drink } : null
+      })
+    }
+    const timer = window.setInterval(refresh, 60000)
+    return () => { cancelled = true; window.clearInterval(timer) }
+  }, [isCms, cartKey, currency])
   const count = cart.reduce((sum, line) => sum + line.quantity, 0)
   const show = (view: Panel) => {
     setPanel(view)
@@ -124,7 +151,7 @@ export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; 
     show('product')
   }
   function add(sizeId: DrinkSize, quantity: number) {
-    if (!product) return
+    if (cmsStale || !product || (product.drink.availability && product.drink.availability !== 'available') || product.drink.requiresModifiers || !product.drink.sizes.some(s => s.id === sizeId && (!s.availability || s.availability === 'available'))) return
     const drinkId = product.drink.id
     setCart((previous) => {
       const existing = previous.find((i) => i.drinkId === drinkId && i.sizeId === sizeId)
@@ -137,7 +164,7 @@ export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; 
     show('cart')
   }
   function confirm() {
-    if (!cart.length) return
+    if (!cart.length || cmsStale) return
     setReceipt(makeReceipt(cart, catalog, currency))
     setCart([])
     show('receipt')
@@ -228,6 +255,7 @@ export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; 
         {panel === 'product' && product && (
           <ProductView
             key={product.pick}
+            stale={cmsStale}
             drink={product.drink}
             initialSize={product.size}
             cart={cart}
@@ -238,6 +266,7 @@ export default function App({ catalog, cartKey, currency }: { catalog: Drink[]; 
         {panel === 'cart' && (
           <CartView
             cart={cart}
+            stale={cmsStale}
             catalog={catalog}
             lastReceipt={!!receipt}
             onUpdate={(key, quantity) =>

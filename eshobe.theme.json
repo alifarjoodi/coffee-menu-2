@@ -1,0 +1,19 @@
+{
+  "contractVersion": 1,
+  "key": "daneh-coffee-menu",
+  "name": "Daneh Coffee Menu",
+  "nameFa": "منوی کافه دانه",
+  "siteTypes": ["store"],
+  "locales": ["fa"],
+  "proxiesApi": true,
+  "capabilities": { "commerce": false },
+  "deployment": { "strategy": "coolify_build" },
+  "build": {
+    "buildPack": "dockerfile",
+    "baseDirectory": "/",
+    "dockerfileLocation": "Dockerfile",
+    "port": 3000,
+    "healthCheckPath": "/api/health",
+    "isStatic": false
+  }
+}
